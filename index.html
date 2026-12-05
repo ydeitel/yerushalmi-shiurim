@@ -111,7 +111,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
     <button data-f="new" aria-pressed="false">Not started</button>
     <button data-f="done" aria-pressed="false">Completed</button>
    </div>
-   <button id="jbtn" aria-expanded="false" aria-controls="jump">Tractates <span class="cur" id="jcur"></span> ▾</button>
+   <button id="jbtn" aria-expanded="false" aria-controls="jump">Tractates ▾</button>
   </div>
   <nav class="jump" id="jump" aria-label="All tractates"></nav>
  </div>
@@ -349,7 +349,6 @@ function trStats() {
     a.querySelector("small").textContent = n === all.length ? `✓ Finished ${fz}×` : `${n} of ${all.length}` + (fz ? ` · ✓ ${fz}×` : "") + (tr === curTr ? " · now" : "");
     a.querySelector("i span").style.width = (n / all.length * 100) + "%";
   });
-  $("jcur").textContent = curTr ? "· " + curTr : "";
 }
 
 /* ---------- header ---------- */
