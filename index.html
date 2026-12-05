@@ -331,7 +331,8 @@ function nextAfter(f) { const i = f ? byF[f].i : -1; return items.slice(i + 1).f
 function top() {
   const nDone = items.filter(it => done(it.f)).length, total = items.reduce((a, it) => a + done(it.f), 0);
   const allTr = DATA.sedarim.flatMap(s => s[1]), trDone = allTr.filter(tr => trFinished(tr) > 0).length, trTotal = allTr.reduce((a, tr) => a + trFinished(tr), 0);
-  $("stats").innerHTML = `<div><b>${nDone}</b><span>of ${items.length} shiurim done</span></div><div><b>${trDone}</b><span>tractates finished</span></div>${trTotal > trDone ? `<div><b>${trTotal}</b><span>tractate finishes in all</span></div>` : ""}<div><b>${Math.floor(S.listened / 3600)}h ${Math.floor(S.listened % 3600 / 60)}m</b><span>listened</span></div>` + (total > nDone ? `<div><b>${total}</b><span>completions counting repeats</span></div>` : "");
+  const learned = items.reduce((a, it) => a + it.dur * done(it.f) + (pos(it.f) > 15 ? pos(it.f) : 0), 0);
+  $("stats").innerHTML = `<div><b>${nDone}</b><span>of ${items.length} shiurim done</span></div><div><b>${trDone}</b><span>tractates finished</span></div>${trTotal > trDone ? `<div><b>${trTotal}</b><span>tractate finishes in all</span></div>` : ""}<div title="Full length of every completed shiur (repeats counted), plus how far you are into unfinished ones"><b>${Math.floor(learned / 3600).toLocaleString()}h ${Math.floor(learned % 3600 / 60)}m</b><span>learned</span></div>` + (total > nDone ? `<div><b>${total}</b><span>completions counting repeats</span></div>` : "");
   let it = S.cur && byF[S.cur], lab = "Continue where you left off";
   if (!it || (doneIn(it.f, prim(it.f)) && pos(it.f) < 15)) { it = nextAfter(S.cur) || items[0]; lab = S.cur ? "Up next" : "Start here"; }
   const t = pos(it.f), playing = S.cur === it.f && !au.paused;
