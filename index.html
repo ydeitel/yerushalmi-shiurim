@@ -104,6 +104,9 @@ details.tr>summary::-webkit-details-marker{display:none}
 .trn{font-family:"Frank Ruhl Libre",serif;font-size:clamp(28px,3.6vw,38px);font-weight:900;line-height:1.1}
 .trn::before{content:"▸";font-size:.55em;color:var(--gilt2);margin-right:10px;display:inline-block;transition:transform .15s;vertical-align:middle}
 details[open]>summary .trn::before{transform:rotate(90deg)}
+.pill{display:inline-flex;align-items:center;gap:4px;margin-left:12px;vertical-align:middle;background:var(--okbg);color:var(--ok);font:700 15px/1 Assistant,sans-serif;padding:7px 12px;border-radius:999px;white-space:nowrap}
+.pill:empty{display:none}
+.jump a .n{font-weight:700;color:var(--ok);margin-left:4px}
 .trc{color:var(--mute);font-size:15px;text-align:right;white-space:nowrap}
 .trc b{color:var(--ink)}
 .trbar{grid-column:1/-1;height:5px;background:var(--line);border-radius:5px;overflow:hidden}
@@ -265,7 +268,7 @@ function render() {
       const vis = all.filter(it => (filter === "all" || statusIn(it.f, tr) === filter || (filter === "done" && doneIn(it.f, tr))) && matches(it, tr, q));
       if (!vis.length) continue;
       const open = q || filter !== "all" || S.open[tr];
-      sh += `<details class="tr" data-tr="${esc(tr)}" ${open ? "open" : ""}><summary id="t-${tr.replace(/ /g, "-")}"><span class="trn">${esc(tr)}</span><span class="trc" data-trc></span><span class="trbar"><i data-trb></i></span></summary><div class="list"><div class="tacts" data-tr="${esc(tr)}"></div>${vis.map(it => rowHTML(it, tr)).join("")}</div></details>`;
+      sh += `<details class="tr" data-tr="${esc(tr)}" ${open ? "open" : ""}><summary id="t-${tr.replace(/ /g, "-")}"><span><span class="trn">${esc(tr)}</span><span class="pill" data-pill></span></span><span class="trc" data-trc></span><span class="trbar"><i data-trb></i></span></summary><div class="list"><div class="tacts" data-tr="${esc(tr)}"></div>${vis.map(it => rowHTML(it, tr)).join("")}</div></details>`;
     }
     if (sh) html += `<h2 class="seder" id="s-${seder}">Seder ${seder}</h2>` + sh;
   }
@@ -277,16 +280,19 @@ function render() {
 function trStats() {
   document.querySelectorAll("details.tr").forEach(d => {
     const tr = d.dataset.tr, all = TRI[tr], n = all.filter(it => doneIn(it.f, tr)).length, fz = trFinished(tr);
-    d.querySelector("[data-trc]").innerHTML = (n === all.length ? `<b>✓ Finished</b>` : `<b>${n}</b> of ${all.length} done`) + (fz > (n === all.length ? 1 : 0) ? ` · finished ${fz}×` : "");
+    d.querySelector("[data-trc]").innerHTML = n === all.length ? `<b>All ${all.length} done</b>` : `<b>${n}</b> of ${all.length} done` + (fz ? " this round" : "");
+    d.querySelector("[data-pill]").textContent = fz ? `✓ Finished ${fz}×` : "";
+    d.querySelector("[data-pill]").title = [...(S.tr[tr]?.fin || []), ...(n === all.length ? [Math.max(...all.map(it => (S.p[it.f]?.c || []).filter(ts => ts >= since(tr)).pop() || 0))] : [])].map(day).join(", ");
     d.querySelector("[data-trb]").style.width = (n / all.length * 100) + "%";
     d.classList.toggle("fin", n === all.length);
     const bar = d.querySelector(".tacts"), any = all.some(it => doneIn(it.f, tr) || pos(it.f) > 15), fin = S.tr[tr]?.fin || [];
     bar.innerHTML = (n < all.length ? `<button data-ta="all">✓ Mark ${esc(tr)} complete</button>` : `<span class="fin">✓ ${esc(tr)} finished</span>`) +
       (any || n === all.length ? `<button data-ta="restart">↺ Restart ${esc(tr)}</button>` : "") +
-      (fin.length ? `<span class="info">Finished before: ${fin.map(day).map(esc).join(", ")}</span>` : "");
+      (fin.length ? `<span class="info">Earlier finishes: ${fin.map(day).map(esc).join(", ")}</span>` : "");
   });
   document.querySelectorAll("#jump a[data-tn]").forEach(a => {
-    a.classList.toggle("fin", trFinished(a.dataset.tn) > 0);
+    const fz = trFinished(a.dataset.tn); a.classList.toggle("fin", fz > 0);
+    a.innerHTML = esc(a.dataset.tn) + (fz ? `<span class="n">✓${fz > 1 ? " " + fz + "×" : ""}</span>` : "");
   });
 }
 
@@ -294,8 +300,8 @@ function trStats() {
 function nextAfter(f) { const i = f ? byF[f].i : -1; return items.slice(i + 1).find(it => !doneIn(it.f, prim(it.f))) || items.find(it => !doneIn(it.f, prim(it.f))) || null; }
 function top() {
   const nDone = items.filter(it => done(it.f)).length, total = items.reduce((a, it) => a + done(it.f), 0);
-  const trDone = DATA.sedarim.flatMap(s => s[1]).filter(tr => trFinished(tr) > 0).length;
-  $("stats").innerHTML = `<div><b>${nDone}</b><span>of ${items.length} shiurim done</span></div><div><b>${trDone}</b><span>tractates finished</span></div><div><b>${Math.floor(S.listened / 3600)}h ${Math.floor(S.listened % 3600 / 60)}m</b><span>listened</span></div>` + (total > nDone ? `<div><b>${total}</b><span>completions counting repeats</span></div>` : "");
+  const allTr = DATA.sedarim.flatMap(s => s[1]), trDone = allTr.filter(tr => trFinished(tr) > 0).length, trTotal = allTr.reduce((a, tr) => a + trFinished(tr), 0);
+  $("stats").innerHTML = `<div><b>${nDone}</b><span>of ${items.length} shiurim done</span></div><div><b>${trDone}</b><span>tractates finished</span></div>${trTotal > trDone ? `<div><b>${trTotal}</b><span>tractate finishes in all</span></div>` : ""}<div><b>${Math.floor(S.listened / 3600)}h ${Math.floor(S.listened % 3600 / 60)}m</b><span>listened</span></div>` + (total > nDone ? `<div><b>${total}</b><span>completions counting repeats</span></div>` : "");
   let it = S.cur && byF[S.cur], lab = "Continue where you left off";
   if (!it || (doneIn(it.f, prim(it.f)) && pos(it.f) < 15)) { it = nextAfter(S.cur) || items[0]; lab = S.cur ? "Up next" : "Start here"; }
   const t = pos(it.f), playing = S.cur === it.f && !au.paused;
@@ -406,7 +412,9 @@ $("main").addEventListener("click", e => {
     armed = key; clearTimeout(armT); trStats();
     const nb = document.querySelector(`.tacts[data-tr="${CSS.escape(tr)}"] button[data-ta="${act}"]`); if (!nb) return;
     nb.classList.add("arm");
-    nb.textContent = act === "all" ? `Tap again to mark all ${TRI[tr].length} shiurim done` : `Tap again to restart ${tr}`;
+    nb.textContent = act === "all" ? `Tap again to mark all ${TRI[tr].length} shiurim done`
+      : trComplete(tr) ? `Tap again: keep this as finish #${trFinished(tr)} and start ${tr} over`
+      : `Tap again to start over (not finished yet, so it won't count as a finish)`;
     armT = setTimeout(() => { armed = null; trStats(); }, 5000);
     return;
   }
@@ -420,7 +428,7 @@ $("main").addEventListener("click", e => {
     if (trComplete(tr)) (t.fin = t.fin || []).push(now);
     t.since = now + 1; t.u = now;
     for (const it of TRI[tr]) { T(it.f).t = 0; if (au.dataset.f === it.f) { au.pause(); au.currentTime = 0; } }
-    say(`${tr} restarted. Your earlier completions are still counted.`);
+    say(`${tr} restarted. Finished ${(t.fin || []).length}× so far.`);
   }
   save(true); const y = scrollY; render(); scrollTo(0, y); top();
 });
