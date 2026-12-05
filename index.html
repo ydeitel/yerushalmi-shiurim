@@ -166,9 +166,20 @@ details[open]>summary .trn::before{transform:rotate(90deg)}
 .ctl .pp{background:var(--gilt);color:#0f2a3d;border:0;min-width:64px;font-size:20px}
 .ctl label{display:flex;gap:6px;align-items:center;font-size:14px;white-space:nowrap}
 .player[hidden]{display:none}
+.spd{position:relative;display:flex;align-items:stretch}
+.spd #sdn,.spd #sup{border-radius:10px 0 0 10px;min-width:40px;font-size:20px;padding:0 10px}
+.spd #sup{border-radius:0 10px 10px 0}
+.spd #sval{border-radius:0;border-left:0;border-right:0;min-width:74px;font:700 18px/1 Assistant,sans-serif;font-variant-numeric:tabular-nums}
+.spd #sval.on{background:var(--gilt);color:#0f2a3d;border-color:var(--gilt)}
+.spop{position:absolute;bottom:calc(100% + 10px);left:50%;transform:translateX(-50%);background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:12px;box-shadow:0 10px 30px rgba(0,0,0,.3);width:272px;z-index:20}
+.spop p{margin:0 0 8px;font-weight:700;font-size:14px;color:var(--mute)}
+.spop .pre{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.spop .pre button{min-height:44px;padding:0;background:var(--bg);color:var(--ink);border:1px solid var(--line);font-variant-numeric:tabular-nums}
+.spop .pre button[aria-pressed=true]{background:var(--wine);color:#fff;border-color:var(--wine)}
+.seek #tl{opacity:.8;white-space:nowrap}
 .ctl .x{background:none;border-color:transparent;font-size:26px;line-height:1;padding:0 10px;opacity:.85}
 .ctl .x:hover{opacity:1;background:rgba(255,255,255,.1)}
-@media(max-width:700px){.player .wrap{grid-template-columns:minmax(0,1fr)}.ctl{justify-content:space-between}}
+@media(max-width:700px){.player .wrap{grid-template-columns:minmax(0,1fr)}.ctl{justify-content:space-between}.pt{padding-right:40px}.ctl .x{position:absolute;top:8px;right:6px}.spop{left:0;transform:none}}
 </style>
 <div class="player" id="player" hidden>
  <div class="wrap">
@@ -178,12 +189,17 @@ details[open]>summary .trn::before{transform:rotate(90deg)}
    <button id="b10" aria-label="Back 10 seconds">−10</button>
    <button class="pp" id="pp" aria-label="Play or pause">▶</button>
    <button id="f30" aria-label="Forward 30 seconds">+30</button>
-   <select id="rate" aria-label="Speed"><option>0.75</option><option selected>1</option><option>1.25</option><option>1.5</option><option>1.75</option><option>2</option></select>
+   <div class="spd" role="group" aria-label="Playback speed">
+    <button id="sdn" aria-label="Slower" title="Slower (&lt;)">−</button>
+    <button id="sval" aria-haspopup="true" aria-expanded="false" title="Choose a speed">1×</button>
+    <button id="sup" aria-label="Faster" title="Faster (&gt;)">+</button>
+    <div class="spop" id="spop" hidden><p>Speed</p><div class="pre" id="pre"></div></div>
+   </div>
    <button id="pdone">✓ Done</button>
    <label><input type="checkbox" id="auto"> Auto-next</label>
    <button class="x" id="px" aria-label="Close player" title="Close player (your place is saved)">×</button>
   </div>
-  <div class="seek"><span id="tc">0:00</span><input type="range" id="sk" min="0" max="100" step="1" value="0" aria-label="Position"><span id="td">0:00</span></div>
+  <div class="seek"><span id="tc">0:00</span><input type="range" id="sk" min="0" max="100" step="1" value="0" aria-label="Position"><span id="td">0:00</span><span id="tl"></span></div>
  </div>
 </div>
 <audio id="au" preload="metadata"></audio>
@@ -331,11 +347,11 @@ function load(f, autoplay) {
   if (S.cur && S.cur !== f && !au.paused) { T(S.cur).t = au.currentTime; }
   S.cur = f; S.mu = Date.now(); T(f).l = Date.now(); save(true);
   au.src = BASE + encodeURIComponent(f);
-  au.playbackRate = +S.rate;
+  au.playbackRate = +S.rate || 1; au.preservesPitch = true;
   au.dataset.f = f;
   S.pc = false; showPlayer(true);
   $("pt").innerHTML = esc(label(it)) + `<small>#${esc(it.n)}</small>`;
-  $("td").textContent = fmt(it.dur); $("sk").max = Math.round(it.dur);
+  $("td").textContent = fmt(it.dur); $("sk").max = Math.round(it.dur); $("tl").textContent = leftText();
   const want = pos(f);
   const start = want > it.dur - 20 ? 0 : Math.max(0, want - 3);
   const go = () => { au.currentTime = start; if (autoplay) au.play().catch(() => {}); };
@@ -360,7 +376,7 @@ au.addEventListener("timeupdate", () => {
   lastTick = au.paused ? 0 : now;
   T(f).t = au.currentTime;
   if (!dragging) $("sk").value = Math.round(au.currentTime);
-  $("tc").textContent = fmt(au.currentTime);
+  $("tc").textContent = fmt(au.currentTime); $("tl").textContent = leftText();
   if (now - lastSaved > 4000) { lastSaved = now; save(); document.querySelectorAll(`.sh[data-f="${CSS.escape(f)}"]`).forEach(fillRow); top(); }
 });
 const onState = () => { $("pp").textContent = au.paused ? "▶" : "❚❚"; lastTick = 0; if (au.dataset.f) { T(au.dataset.f).t = au.currentTime; save(true); refresh(au.dataset.f); } };
@@ -382,8 +398,33 @@ $("px").onclick = () => {
   S.pc = true; save(true); showPlayer(false);
 };
 $("pdone").onclick = () => { if (au.dataset.f) complete(au.dataset.f); };
-$("rate").value = String(S.rate); if (!$("rate").value) $("rate").value = "1";
-$("rate").onchange = () => { S.rate = +$("rate").value; S.mu = Date.now(); au.playbackRate = S.rate; save(true); };
+const PRESETS = [0.75, 1, 1.1, 1.2, 1.25, 1.3, 1.4, 1.5, 1.6, 1.75, 2, 2.5];
+const rfmt = r => (Math.round(r * 100) / 100).toString() + "×";
+function leftText() {
+  const f = au.dataset.f || S.cur; if (!f || !byF[f]) return "";
+  const left = Math.max(0, (au.dataset.f ? (au.duration || byF[f].dur) - au.currentTime : byF[f].dur - pos(f))) / (+S.rate || 1);
+  const m = Math.round(left / 60); return `· ${m >= 60 ? Math.floor(m / 60) + "h " + (m % 60) + "m" : m + " min"} left${+S.rate !== 1 ? " at " + rfmt(+S.rate) : ""}`;
+}
+function showRate() {
+  const r = +S.rate || 1;
+  $("sval").textContent = rfmt(r); $("sval").classList.toggle("on", r !== 1);
+  $("sdn").disabled = r <= 0.5; $("sup").disabled = r >= 3;
+  $("pre").innerHTML = PRESETS.map(p => `<button data-r="${p}" aria-pressed="${Math.abs(p - r) < 0.001}">${rfmt(p)}</button>`).join("");
+  $("tl").textContent = leftText();
+}
+function setRate(r) {
+  r = Math.min(3, Math.max(0.5, Math.round(r * 20) / 20));
+  S.rate = r; S.mu = Date.now(); au.playbackRate = r; au.preservesPitch = true;
+  showRate(); save(true);
+}
+$("sdn").onclick = () => setRate((+S.rate || 1) - 0.1);
+$("sup").onclick = () => setRate((+S.rate || 1) + 0.1);
+const popOpen = on => { $("spop").hidden = !on; $("sval").setAttribute("aria-expanded", on); };
+$("sval").onclick = e => { e.stopPropagation(); popOpen($("spop").hidden); };
+$("pre").onclick = e => { const b = e.target.closest("button[data-r]"); if (b) { setRate(+b.dataset.r); popOpen(false); } };
+document.addEventListener("click", e => { if (!$("spop").hidden && !e.target.closest(".spd")) popOpen(false); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") popOpen(false); });
+showRate();
 $("auto").checked = !!S.auto; $("auto").onchange = () => { S.auto = $("auto").checked; S.mu = Date.now(); save(true); };
 if ("mediaSession" in navigator) {
   const ms = navigator.mediaSession, h = (a, fn) => { try { ms.setActionHandler(a, fn); } catch (e) {} };
@@ -401,6 +442,8 @@ document.addEventListener("keydown", e => {
   if (e.key === " ") { e.preventDefault(); toggle(au.dataset.f); }
   if (e.key === "ArrowLeft") au.currentTime = Math.max(0, au.currentTime - 15);
   if (e.key === "ArrowRight") au.currentTime += 30;
+  if (e.key === ">" || e.key === ".") setRate((+S.rate || 1) + 0.1);
+  if (e.key === "<" || e.key === ",") setRate((+S.rate || 1) - 0.1);
 });
 
 /* ---------- actions ---------- */
@@ -478,7 +521,7 @@ $("impf").onchange = async () => {
     const j = JSON.parse(await file.text()); const st = j.state || j;
     if (!st || typeof st.p !== "object") throw 0;
     S = Object.assign({p: {}, cur: null, rate: 1, auto: true, open: {}, listened: 0, tr: {}}, st); save(true);
-    $("rate").value = String(S.rate); $("auto").checked = !!S.auto; render(); say("Progress restored.");
+    showRate(); au.playbackRate = +S.rate || 1; $("auto").checked = !!S.auto; render(); say("Progress restored.");
   } catch (e) { say("That file isn't a backup from this page."); }
   $("impf").value = "";
 };
@@ -490,7 +533,7 @@ function showIdle() {
   const it = byF[S.cur];
   if (S.pc) return;
   showPlayer(true); $("pt").innerHTML = esc(label(it)) + `<small>#${esc(it.n)}</small>`;
-  $("td").textContent = fmt(it.dur); $("sk").max = Math.round(it.dur); $("sk").value = Math.round(pos(S.cur)); $("tc").textContent = fmt(pos(S.cur));
+  $("td").textContent = fmt(it.dur); $("sk").max = Math.round(it.dur); $("sk").value = Math.round(pos(S.cur)); $("tc").textContent = fmt(pos(S.cur)); $("tl").textContent = leftText();
   $("pp").onclick = () => { if (!au.dataset.f || au.dataset.f !== S.cur) load(S.cur, true); else toggle(au.dataset.f); };
 }
 if (S.cur && byF[S.cur]) showIdle();
@@ -545,7 +588,7 @@ function applyRemote(data) {
   let r; try { r = JSON.parse(data); } catch (e) { return; }
   if (merge(r)) {
     try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
-    $("rate").value = String(S.rate); $("auto").checked = !!S.auto;
+    showRate(); au.playbackRate = +S.rate || 1; $("auto").checked = !!S.auto;
     const y = scrollY; render(); scrollTo(0, y);
     if (S.cur && byF[S.cur] && au.paused && au.dataset.f !== S.cur) showIdle();
   }
