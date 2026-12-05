@@ -97,7 +97,9 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 
 <style>
 main{padding-top:8px}
-.seder{font-size:15px;color:var(--wine2);margin:34px 0 4px;font-family:Assistant,sans-serif;font-weight:700}
+.seder{font-size:22px;color:var(--wine2);margin:40px 0 4px;font-family:"Frank Ruhl Libre",serif;font-weight:900;display:flex;align-items:center;gap:4px 12px;flex-wrap:wrap}
+.seder .sp{font:600 15px Assistant,sans-serif;color:var(--mute)}
+.seder .pill{margin-left:0;font-size:16px;padding:7px 14px}
 details.tr{border-bottom:1px solid var(--line)}
 details.tr>summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;align-items:center;padding:16px 4px;scroll-margin-top:130px}
 details.tr>summary::-webkit-details-marker{display:none}
@@ -270,14 +272,27 @@ function render() {
       const open = q || filter !== "all" || S.open[tr];
       sh += `<details class="tr" data-tr="${esc(tr)}" ${open ? "open" : ""}><summary id="t-${tr.replace(/ /g, "-")}"><span><span class="trn">${esc(tr)}</span><span class="pill" data-pill></span></span><span class="trc" data-trc></span><span class="trbar"><i data-trb></i></span></summary><div class="list"><div class="tacts" data-tr="${esc(tr)}"></div>${vis.map(it => rowHTML(it, tr)).join("")}</div></details>`;
     }
-    if (sh) html += `<h2 class="seder" id="s-${seder}">Seder ${seder}</h2>` + sh;
+    if (sh) html += `<h2 class="seder" id="s-${seder}" data-sd="${seder}"><span>Seder ${seder}</span><span class="pill" data-spill></span><span class="sp" data-sp></span></h2>` + sh;
   }
   $("main").innerHTML = html || `<p class="empty">No shiurim match. Try another tractate or clear the filter.</p>`;
   $("jump").innerHTML = nav;
   document.querySelectorAll(".sh").forEach(fillRow);
   trStats(); top();
 }
+function sederStats() {
+  for (const [seder, trs] of DATA.sedarim) {
+    const fz = Math.min(...trs.map(trFinished)), n = trs.filter(tr => trFinished(tr) > fz).length;
+    const h = document.querySelector(`h2[data-sd="${seder}"]`);
+    if (h) {
+      h.querySelector("[data-spill]").textContent = fz ? `✓ Finished ${fz} ${fz === 1 ? "time" : "times"}` : "";
+      h.querySelector("[data-sp]").textContent = trs.length > 1 && !(fz && !n) ? `${n} of ${trs.length} tractates ${fz ? "done toward finish #" + (fz + 1) : "finished"}` : "";
+    }
+    const a = document.querySelector(`#jump a.sd[href="#s-${seder}"]`);
+    if (a) a.innerHTML = esc(seder) + (fz ? ` <span class="n">✓ ${fz}×</span>` : "");
+  }
+}
 function trStats() {
+  sederStats();
   document.querySelectorAll("details.tr").forEach(d => {
     const tr = d.dataset.tr, all = TRI[tr], n = all.filter(it => doneIn(it.f, tr)).length, fz = trFinished(tr);
     d.querySelector("[data-trc]").innerHTML = n === all.length ? `<b>All ${all.length} done</b>` : `<b>${n}</b> of ${all.length} done` + (fz ? " this round" : "");
