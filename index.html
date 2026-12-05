@@ -104,7 +104,7 @@ details.tr>summary::-webkit-details-marker{display:none}
 .trn{font-family:"Frank Ruhl Libre",serif;font-size:clamp(28px,3.6vw,38px);font-weight:900;line-height:1.1}
 .trn::before{content:"▸";font-size:.55em;color:var(--gilt2);margin-right:10px;display:inline-block;transition:transform .15s;vertical-align:middle}
 details[open]>summary .trn::before{transform:rotate(90deg)}
-.pill{display:inline-flex;align-items:center;gap:4px;margin-left:12px;vertical-align:middle;background:var(--okbg);color:var(--ok);font:700 15px/1 Assistant,sans-serif;padding:7px 12px;border-radius:999px;white-space:nowrap}
+.pill{display:inline-flex;align-items:center;gap:6px;margin-left:14px;vertical-align:middle;background:var(--ok);color:var(--bg);font:700 18px/1 Assistant,sans-serif;padding:9px 16px;border-radius:999px;white-space:nowrap}
 .pill:empty{display:none}
 .jump a .n{font-weight:700;color:var(--ok);margin-left:4px}
 .trc{color:var(--mute);font-size:15px;text-align:right;white-space:nowrap}
@@ -235,7 +235,7 @@ function fillRow(el) {
   const parts = [];
   if (t > 15) parts.push(`<span><span class="pbar"><i style="width:${Math.min(100, t / it.dur * 100).toFixed(1)}%"></i></span> ${fmt(t)} of ${fmt(it.dur)}</span>`);
   else parts.push(`<span>${fmt(it.dur)}</span>`);
-  if (cn) parts.push(`<span class="badge" title="${esc(p.c.map(day).join(", "))}">✓ Completed ${c > 1 ? c + "×" : ""}</span><span>last ${esc(day(p.c[c - 1]))}</span>`);
+  if (cn) parts.push(`<span class="badge" title="${esc(p.c.map(day).join(", "))}">✓ Completed ${c}×</span><span>last ${esc(day(p.c[c - 1]))}</span>`);
   else if (c) parts.push(`<span class="badge old" title="${esc(p.c.map(day).join(", "))}">Completed ${c}× before restart</span>`);
   else if (p.l) parts.push(`<span>listened ${esc(day(p.l))}</span>`);
   el.querySelector("[data-info]").innerHTML = parts.join("");
@@ -281,7 +281,7 @@ function trStats() {
   document.querySelectorAll("details.tr").forEach(d => {
     const tr = d.dataset.tr, all = TRI[tr], n = all.filter(it => doneIn(it.f, tr)).length, fz = trFinished(tr);
     d.querySelector("[data-trc]").innerHTML = n === all.length ? `<b>All ${all.length} done</b>` : `<b>${n}</b> of ${all.length} done` + (fz ? " this round" : "");
-    d.querySelector("[data-pill]").textContent = fz ? `✓ Finished ${fz}×` : "";
+    d.querySelector("[data-pill]").textContent = fz ? `✓ Finished ${fz} ${fz === 1 ? "time" : "times"}` : "";
     d.querySelector("[data-pill]").title = [...(S.tr[tr]?.fin || []), ...(n === all.length ? [Math.max(...all.map(it => (S.p[it.f]?.c || []).filter(ts => ts >= since(tr)).pop() || 0))] : [])].map(day).join(", ");
     d.querySelector("[data-trb]").style.width = (n / all.length * 100) + "%";
     d.classList.toggle("fin", n === all.length);
@@ -292,7 +292,7 @@ function trStats() {
   });
   document.querySelectorAll("#jump a[data-tn]").forEach(a => {
     const fz = trFinished(a.dataset.tn); a.classList.toggle("fin", fz > 0);
-    a.innerHTML = esc(a.dataset.tn) + (fz ? `<span class="n">✓${fz > 1 ? " " + fz + "×" : ""}</span>` : "");
+    a.innerHTML = esc(a.dataset.tn) + (fz ? `<span class="n">✓ ${fz}×</span>` : "");
   });
 }
 
