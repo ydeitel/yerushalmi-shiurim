@@ -48,6 +48,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 .stats{display:flex;gap:14px 26px;flex-wrap:wrap;margin-top:18px}
 .stats b{display:block;font-family:"Frank Ruhl Libre",serif;font-size:28px;line-height:1;color:#fff}
 .stats span{font-size:14px;opacity:.8}
+.acct{margin-top:18px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:15px}
+.acct button{background:#fff;color:#14201b;border:0;min-height:44px}
+.acct .lnk{background:none;color:#eef6f2;text-decoration:underline;padding:0 4px;font-weight:600}
+.acct .st{opacity:.85}
 @media(max-width:720px){.hero{grid-template-columns:minmax(0,1fr)}}
 </style>
 <header class="top">
@@ -57,6 +61,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
    <h1>Yerushalmi Shiurim</h1>
    <p class="sub">Rabbi Yosef Gavriel Bechhofer · the full cycle, streamed from archive.org</p>
    <div class="stats" id="stats"></div>
+   <div class="acct" id="acct"></div>
   </div>
   <div class="cont" id="cont"></div>
  </div>
@@ -187,8 +192,10 @@ const label = it => it.segs.map(s => s[0] + " " + s[1]).join(" → ");
 let S = {p: {}, cur: null, rate: 1, auto: true, open: {}, listened: 0};
 let canSave = true;
 try { const raw = localStorage.getItem(KEY); if (raw) S = Object.assign(S, JSON.parse(raw)); } catch (e) { canSave = false; }
-const save = () => { if (!canSave) return; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { canSave = false; } };
+let pushHook = () => {};
+const save = urgent => { if (canSave) { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { canSave = false; } } pushHook(urgent); };
 const P = f => S.p[f] || (S.p[f] = {t: 0, c: []});
+const T = f => { const p = P(f); p.u = Date.now(); return p; };
 const done = f => (S.p[f]?.c?.length || 0);
 const pos = f => S.p[f]?.t || 0;
 const status = f => pos(f) > 15 ? "prog" : done(f) ? "done" : "new";
@@ -267,7 +274,7 @@ function nextAfter(f) { const i = f ? byF[f].i : -1; return items.slice(i + 1).f
 function top() {
   const nDone = items.filter(it => done(it.f)).length, total = items.reduce((a, it) => a + done(it.f), 0);
   const trDone = DATA.sedarim.flatMap(s => s[1]).filter(tr => items.filter(it => it.segs.some(s => s[0] === tr)).every(it => done(it.f))).length;
-  $("stats").innerHTML = `<div><b>${nDone}</b><span>of ${items.length} shiurim done</span></div><div><b>${trDone}</b><span>tractates finished</span></div><div><b>${Math.floor(S.listened / 3600)}h ${Math.floor(S.listened % 3600 / 60)}m</b><span>listened here</span></div>` + (total > nDone ? `<div><b>${total}</b><span>completions counting repeats</span></div>` : "");
+  $("stats").innerHTML = `<div><b>${nDone}</b><span>of ${items.length} shiurim done</span></div><div><b>${trDone}</b><span>tractates finished</span></div><div><b>${Math.floor(S.listened / 3600)}h ${Math.floor(S.listened % 3600 / 60)}m</b><span>listened</span></div>` + (total > nDone ? `<div><b>${total}</b><span>completions counting repeats</span></div>` : "");
   let it = S.cur && byF[S.cur], lab = "Continue where you left off";
   if (!it || (done(it.f) && pos(it.f) < 15)) { it = nextAfter(S.cur) || items[0]; lab = S.cur ? "Up next" : "Start here"; }
   const t = pos(it.f), playing = S.cur === it.f && !au.paused;
@@ -279,8 +286,8 @@ const au = $("au");
 let lastTick = 0, lastSaved = 0;
 function load(f, autoplay) {
   const it = byF[f];
-  if (S.cur && S.cur !== f && !au.paused) { P(S.cur).t = au.currentTime; }
-  S.cur = f; P(f).l = Date.now(); save();
+  if (S.cur && S.cur !== f && !au.paused) { T(S.cur).t = au.currentTime; }
+  S.cur = f; S.mu = Date.now(); T(f).l = Date.now(); save(true);
   au.src = BASE + encodeURIComponent(f);
   au.playbackRate = +S.rate;
   au.dataset.f = f;
@@ -300,21 +307,21 @@ function toggle(f) {
   else load(f, true);
 }
 function complete(f) {
-  const p = P(f); p.c.push(Date.now()); p.t = 0;
+  const p = T(f); p.c.push(Date.now()); p.t = 0;
   if (S.cur === f && au.dataset.f === f) { au.pause(); au.currentTime = 0; }
-  save(); refresh(f);
+  save(true); refresh(f);
 }
 au.addEventListener("timeupdate", () => {
   if (!au.dataset.f) return;
   const now = Date.now(), f = au.dataset.f;
   if (!au.paused && lastTick && now - lastTick < 3000) S.listened += (now - lastTick) / 1000;
   lastTick = au.paused ? 0 : now;
-  P(f).t = au.currentTime;
+  T(f).t = au.currentTime;
   if (!dragging) $("sk").value = Math.round(au.currentTime);
   $("tc").textContent = fmt(au.currentTime);
   if (now - lastSaved > 4000) { lastSaved = now; save(); document.querySelectorAll(`.sh[data-f="${CSS.escape(f)}"]`).forEach(fillRow); top(); }
 });
-const onState = () => { $("pp").textContent = au.paused ? "▶" : "❚❚"; lastTick = 0; if (au.dataset.f) { P(au.dataset.f).t = au.currentTime; save(); refresh(au.dataset.f); } };
+const onState = () => { $("pp").textContent = au.paused ? "▶" : "❚❚"; lastTick = 0; if (au.dataset.f) { T(au.dataset.f).t = au.currentTime; save(true); refresh(au.dataset.f); } };
 au.addEventListener("play", onState); au.addEventListener("pause", onState);
 au.addEventListener("ended", () => {
   const f = au.dataset.f; complete(f);
@@ -330,8 +337,8 @@ $("b10").onclick = () => au.currentTime = Math.max(0, au.currentTime - 10);
 $("f30").onclick = () => au.currentTime = Math.min(au.duration || 1e9, au.currentTime + 30);
 $("pdone").onclick = () => { if (au.dataset.f) complete(au.dataset.f); };
 $("rate").value = String(S.rate); if (!$("rate").value) $("rate").value = "1";
-$("rate").onchange = () => { S.rate = +$("rate").value; au.playbackRate = S.rate; save(); };
-$("auto").checked = !!S.auto; $("auto").onchange = () => { S.auto = $("auto").checked; save(); };
+$("rate").onchange = () => { S.rate = +$("rate").value; S.mu = Date.now(); au.playbackRate = S.rate; save(true); };
+$("auto").checked = !!S.auto; $("auto").onchange = () => { S.auto = $("auto").checked; S.mu = Date.now(); save(true); };
 if ("mediaSession" in navigator) {
   const ms = navigator.mediaSession, h = (a, fn) => { try { ms.setActionHandler(a, fn); } catch (e) {} };
   h("play", () => au.play()); h("pause", () => au.pause());
@@ -340,7 +347,7 @@ if ("mediaSession" in navigator) {
   h("nexttrack", () => { const n = items[byF[au.dataset.f]?.i + 1]; if (n) load(n.f, true); });
   h("previoustrack", () => { const n = items[byF[au.dataset.f]?.i - 1]; if (n) load(n.f, true); });
 }
-const flush = () => { if (au.dataset.f) { P(au.dataset.f).t = au.currentTime; save(); } };
+const flush = () => { if (au.dataset.f) { T(au.dataset.f).t = au.currentTime; save(true); } };
 addEventListener("pagehide", flush);
 document.addEventListener("visibilitychange", () => { if (document.hidden) flush(); });
 document.addEventListener("keydown", e => {
@@ -357,8 +364,8 @@ document.addEventListener("click", e => {
   const a = b.dataset.a, p = P(f);
   if (a === "play") toggle(f);
   if (a === "done") complete(f);
-  if (a === "undo") { p.c.pop(); save(); refresh(f); }
-  if (a === "restart") { p.t = 0; if (au.dataset.f === f) au.currentTime = 0; save(); refresh(f); }
+  if (a === "undo") { T(f).c.pop(); save(true); refresh(f); }
+  if (a === "restart") { T(f).t = 0; if (au.dataset.f === f) au.currentTime = 0; save(true); refresh(f); }
   if (a === "show") {
     filter = "all"; query = ""; $("q").value = "";
     document.querySelectorAll("#chips button").forEach(x => x.setAttribute("aria-pressed", x.dataset.f === "all"));
@@ -405,11 +412,99 @@ $("impf").onchange = async () => {
 if (!S.cur) S.open[items[0].segs[0][0]] = true; else byF[S.cur]?.segs.forEach(s => S.open[s[0]] = true);
 render();
 if (!canSave) say("This browser isn't letting the page save progress. Use backups, or open it in Chrome.");
-if (S.cur && byF[S.cur]) {
+function showIdle() {
   const it = byF[S.cur];
   $("player").hidden = false; $("pt").innerHTML = esc(label(it)) + `<small>#${esc(it.n)}</small>`;
   $("td").textContent = fmt(it.dur); $("sk").max = Math.round(it.dur); $("sk").value = Math.round(pos(S.cur)); $("tc").textContent = fmt(pos(S.cur));
-  $("pp").onclick = () => { if (!au.dataset.f) load(S.cur, true); else toggle(au.dataset.f); };
+  $("pp").onclick = () => { if (!au.dataset.f || au.dataset.f !== S.cur) load(S.cur, true); else toggle(au.dataset.f); };
+}
+if (S.cur && byF[S.cur]) showIdle();
+
+/* ---------- sign in & sync (Firebase) ---------- */
+const FB = {apiKey: "AIzaSyAFs18HQZFbwr-gQobBg61wbaQLm5wht74", authDomain: "yerushalmi-shiurim.firebaseapp.com", projectId: "yerushalmi-shiurim", storageBucket: "yerushalmi-shiurim.firebasestorage.app", messagingSenderId: "483769000439", appId: "1:483769000439:web:41d9a52ad3bdfdd2ce0ef2"};
+const acct = $("acct");
+let user = null, docRef = null, pushT = null, pushDue = 0, syncState = "";
+const showAcct = () => {
+  if (!location.protocol.startsWith("http")) { acct.innerHTML = ""; return; }
+  if (!window.firebase) { acct.innerHTML = `<span class="st">Loading sign-in…</span>`; return; }
+  acct.innerHTML = user
+    ? `<span class="st">Synced across your devices as <b>${esc(user.displayName || user.email || "you")}</b>${syncState ? " · " + esc(syncState) : ""}</span><button class="lnk" id="so">Sign out</button>`
+    : `<button id="si">Sign in with Google</button><span class="st">to keep your place on every device</span>`;
+  $("si") && ($("si").onclick = signIn); $("so") && ($("so").onclick = () => firebase.auth().signOut());
+};
+function merge(r) {
+  if (!r || typeof r.p !== "object") return false;
+  let changed = false;
+  const live = !au.paused && au.dataset.f;
+  for (const f of Object.keys(r.p)) {
+    if (!byF[f] || f === live) continue;
+    const a = S.p[f], b = r.p[f];
+    if (!a || (b.u || 0) > (a.u || 0)) { S.p[f] = b; changed = true; }
+  }
+  if ((r.mu || 0) > (S.mu || 0)) {
+    if (!live && r.cur) S.cur = r.cur;
+    S.rate = r.rate ?? S.rate; S.auto = r.auto ?? S.auto; S.mu = r.mu; changed = true;
+  }
+  if ((r.listened || 0) > (S.listened || 0)) { S.listened = r.listened; changed = true; }
+  return changed;
+}
+const payload = () => JSON.stringify({p: S.p, cur: S.cur, rate: S.rate, auto: S.auto, listened: Math.round(S.listened), mu: S.mu || 0});
+async function push() {
+  pushT = null; pushDue = 0; if (!docRef) return;
+  try { syncState = "saving…"; showAcct(); await docRef.set({data: payload(), updated: firebase.firestore.FieldValue.serverTimestamp()}); syncState = "saved"; }
+  catch (e) { syncState = "offline, will retry"; schedule(30000); }
+  showAcct();
+}
+function schedule(ms) {
+  const due = Date.now() + ms;
+  if (pushT && pushDue <= due) return;
+  clearTimeout(pushT); pushDue = due; pushT = setTimeout(push, ms);
+}
+pushHook = urgent => { if (docRef) schedule(urgent ? 1500 : 20000); };
+addEventListener("pagehide", () => { if (docRef && pushT) push(); });
+function applyRemote(data) {
+  let r; try { r = JSON.parse(data); } catch (e) { return; }
+  if (merge(r)) {
+    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+    $("rate").value = String(S.rate); $("auto").checked = !!S.auto;
+    const y = scrollY; render(); scrollTo(0, y);
+    if (S.cur && byF[S.cur] && au.paused && au.dataset.f !== S.cur) showIdle();
+  }
+}
+async function signIn() {
+  const prov = new firebase.auth.GoogleAuthProvider();
+  try { await firebase.auth().signInWithPopup(prov); }
+  catch (e) {
+    if (/popup|environment|cancelled-popup/.test(e.code || "")) { try { await firebase.auth().signInWithRedirect(prov); } catch (e2) { say("Sign-in didn't work: " + (e2.message || e2)); } }
+    else if (e.code !== "auth/popup-closed-by-user") say("Sign-in didn't work: " + (e.message || e));
+  }
+}
+let unsub = null;
+function startSync() {
+  firebase.initializeApp(FB);
+  const db = firebase.firestore();
+  firebase.auth().onAuthStateChanged(async u => {
+    user = u; if (unsub) { unsub(); unsub = null; } docRef = null; syncState = "";
+    if (u) {
+      docRef = db.collection("users").doc(u.uid);
+      syncState = "syncing…"; showAcct();
+      try {
+        const snap = await docRef.get();
+        if (snap.exists) applyRemote(snap.data().data);
+        await push();
+      } catch (e) { syncState = "offline"; }
+      unsub = docRef.onSnapshot(sn => { if (sn.exists && !sn.metadata.hasPendingWrites) applyRemote(sn.data().data); }, () => {});
+    }
+    showAcct();
+  });
+}
+function loadScript(src) { return new Promise((ok, no) => { const sc = document.createElement("script"); sc.src = src; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); }); }
+if (location.protocol.startsWith("http")) {
+  showAcct();
+  const V = "https://www.gstatic.com/firebasejs/10.14.1/";
+  loadScript(V + "firebase-app-compat.js").then(() => Promise.all([loadScript(V + "firebase-auth-compat.js"), loadScript(V + "firebase-firestore-compat.js")]))
+    .then(() => { startSync(); showAcct(); })
+    .catch(() => { acct.innerHTML = `<span class="st">Sign-in unavailable right now; progress is still saved on this device.</span>`; });
 }
 }
 </script>
