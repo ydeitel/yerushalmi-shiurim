@@ -341,27 +341,37 @@ function top() {
 /* ---------- player ---------- */
 const au = $("au");
 let lastTick = 0, lastSaved = 0;
-function load(f, autoplay) {
-  const it = byF[f];
-  if (S.cur && S.cur !== f && !au.paused) { T(S.cur).t = au.currentTime; }
-  S.cur = f; S.mu = Date.now(); T(f).l = Date.now(); save(true);
-  au.src = BASE + encodeURIComponent(f);
+let switching = false, fresh = false, closed = false;
+// Put shiur f in the player at its saved place, without changing any saved progress.
+function prep(f, autoplay) {
+  const it = byF[f], want = pos(f);
+  const start = want > it.dur - 20 ? 0 : Math.max(0, want - (autoplay ? 3 : 0));
+  const same = au.dataset.f === f && au.readyState >= 1;
+  if (!same) { switching = true; au.src = BASE + encodeURIComponent(f); au.dataset.f = f; }
   au.playbackRate = +S.rate || 1; au.preservesPitch = true;
-  au.dataset.f = f;
-  S.pc = false; showPlayer(true);
+  if (!closed || autoplay) showPlayer(true);
   $("pt").innerHTML = esc(label(it)) + `<small>#${esc(it.n)}</small>`;
-  $("td").textContent = fmt(it.dur); $("sk").max = Math.round(it.dur); $("tl").textContent = leftText();
-  const want = pos(f);
-  const start = want > it.dur - 20 ? 0 : Math.max(0, want - 3);
-  const go = () => { au.currentTime = start; if (autoplay) au.play().catch(() => {}); };
-  if (au.readyState >= 1) go(); else au.addEventListener("loadedmetadata", go, {once: true});
+  $("td").textContent = fmt(it.dur); $("sk").max = Math.round(it.dur); $("sk").value = Math.round(want); $("tc").textContent = fmt(want); $("tl").textContent = leftText();
+  fresh = !autoplay;
+  const go = () => { au.currentTime = start; switching = false; if (autoplay) au.play().catch(() => {}); };
+  if (same) go(); else au.addEventListener("loadedmetadata", go, {once: true});
   if ("mediaSession" in navigator) navigator.mediaSession.metadata = new MediaMetadata({title: label(it), artist: "R' Yosef Gavriel Bechhofer", album: "Talmud Yerushalmi"});
+}
+function load(f, autoplay) {
+  if (S.cur && S.cur !== f && au.dataset.f === S.cur && !switching) { T(S.cur).t = au.currentTime; }
+  S.cur = f; S.mu = Date.now(); T(f).l = Date.now(); closed = false; save(true);
+  prep(f, autoplay);
   document.querySelectorAll(".sh.cur").forEach(fillRow);
   refresh(f);
 }
 function toggle(f) {
-  if (S.cur === f && au.dataset.f === f) { au.paused ? au.play().catch(() => {}) : au.pause(); }
-  else load(f, true);
+  if (au.dataset.f === f && !switching) {
+    if (au.paused) {
+      if (fresh) { au.currentTime = Math.max(0, au.currentTime - 3); fresh = false; }
+      if (S.cur !== f) { S.cur = f; S.mu = Date.now(); }
+      closed = false; showPlayer(true); au.play().catch(() => {});
+    } else au.pause();
+  } else load(f, true);
 }
 function complete(f) {
   const p = T(f); p.c.push(Date.now()); p.t = 0;
@@ -369,16 +379,19 @@ function complete(f) {
   save(true); refresh(f);
 }
 au.addEventListener("timeupdate", () => {
-  if (!au.dataset.f) return;
+  if (!au.dataset.f || switching) return;
   const now = Date.now(), f = au.dataset.f;
+  if (!dragging) $("sk").value = Math.round(au.currentTime);
+  $("tc").textContent = fmt(au.currentTime); $("tl").textContent = leftText();
+  if (au.paused && !userMoved) return;
+  userMoved = false;
   if (!au.paused && lastTick && now - lastTick < 3000) S.listened += (now - lastTick) / 1000;
   lastTick = au.paused ? 0 : now;
   T(f).t = au.currentTime;
-  if (!dragging) $("sk").value = Math.round(au.currentTime);
-  $("tc").textContent = fmt(au.currentTime); $("tl").textContent = leftText();
   if (now - lastSaved > 4000) { lastSaved = now; save(); document.querySelectorAll(`.sh[data-f="${CSS.escape(f)}"]`).forEach(fillRow); top(); }
 });
-const onState = () => { $("pp").textContent = au.paused ? "▶" : "❚❚"; lastTick = 0; if (au.dataset.f) { T(au.dataset.f).t = au.currentTime; save(true); refresh(au.dataset.f); } };
+let userMoved = false;
+const onState = () => { $("pp").textContent = au.paused ? "▶" : "❚❚"; lastTick = 0; if (au.dataset.f && !switching) { T(au.dataset.f).t = au.currentTime; save(true); refresh(au.dataset.f); } };
 au.addEventListener("play", onState); au.addEventListener("pause", onState);
 au.addEventListener("ended", () => {
   const f = au.dataset.f; complete(f);
@@ -387,14 +400,14 @@ au.addEventListener("ended", () => {
 au.addEventListener("error", () => { if (au.dataset.f) $("pt").innerHTML = esc(label(byF[au.dataset.f])) + `<small>${location.protocol === "file:" || location.protocol.startsWith("http") ? "couldn't load audio, check your internet connection" : "audio is blocked in this preview, open the file in Chrome or Safari"}</small>`; });
 let dragging = false;
 $("sk").addEventListener("input", () => { dragging = true; $("tc").textContent = fmt($("sk").value); });
-$("sk").addEventListener("change", () => { au.currentTime = +$("sk").value; dragging = false; });
-$("pp").onclick = () => au.dataset.f && toggle(au.dataset.f);
-const skip = n => { if (au.dataset.f) au.currentTime = Math.min(au.duration || 1e9, Math.max(0, au.currentTime + n)); };
+$("sk").addEventListener("change", () => { userMoved = true; fresh = false; au.currentTime = +$("sk").value; dragging = false; });
+$("pp").onclick = () => { if (au.dataset.f) toggle(au.dataset.f); else if (S.cur) load(S.cur, true); };
+const skip = n => { if (au.dataset.f && !switching) { userMoved = true; fresh = false; au.currentTime = Math.min(au.duration || 1e9, Math.max(0, au.currentTime + n)); } };
 $("b10").onclick = () => skip(-10);
 $("f10").onclick = () => skip(10);
 $("px").onclick = () => {
-  if (au.dataset.f) { au.pause(); T(au.dataset.f).t = au.currentTime; }
-  S.pc = true; save(true); showPlayer(false);
+  if (au.dataset.f && !au.paused) au.pause();
+  closed = true; showPlayer(false);
 };
 $("pdone").onclick = () => { if (au.dataset.f) complete(au.dataset.f); };
 const PRESETS = [0.75, 1, 1.1, 1.2, 1.25, 1.3, 1.4, 1.5, 1.6, 1.75, 2, 2.5];
@@ -433,7 +446,7 @@ if ("mediaSession" in navigator) {
   h("nexttrack", () => { const n = items[byF[au.dataset.f]?.i + 1]; if (n) load(n.f, true); });
   h("previoustrack", () => { const n = items[byF[au.dataset.f]?.i - 1]; if (n) load(n.f, true); });
 }
-const flush = () => { if (au.dataset.f) { T(au.dataset.f).t = au.currentTime; save(true); } };
+const flush = () => { if (au.dataset.f && !au.paused && !switching) { T(au.dataset.f).t = au.currentTime; save(true); } };
 addEventListener("pagehide", flush);
 document.addEventListener("visibilitychange", () => { if (document.hidden) flush(); });
 document.addEventListener("keydown", e => {
@@ -528,14 +541,8 @@ $("impf").onchange = async () => {
 if (!S.cur) S.open[items[0].segs[0][0]] = true; else byF[S.cur]?.segs.forEach(s => S.open[s[0]] = true);
 render();
 if (!canSave) say("This browser isn't letting the page save progress. Use backups, or open it in Chrome.");
-function showIdle() {
-  const it = byF[S.cur];
-  if (S.pc) return;
-  showPlayer(true); $("pt").innerHTML = esc(label(it)) + `<small>#${esc(it.n)}</small>`;
-  $("td").textContent = fmt(it.dur); $("sk").max = Math.round(it.dur); $("sk").value = Math.round(pos(S.cur)); $("tc").textContent = fmt(pos(S.cur)); $("tl").textContent = leftText();
-  $("pp").onclick = () => { if (!au.dataset.f || au.dataset.f !== S.cur) load(S.cur, true); else toggle(au.dataset.f); };
-}
-if (S.cur && byF[S.cur]) showIdle();
+// Open the page with the current shiur waiting in the player at its saved place.
+if (S.cur && byF[S.cur]) prep(S.cur, false);
 
 /* ---------- sign in & sync (Firebase) ---------- */
 const FB = {apiKey: "AIzaSyAFs18HQZFbwr-gQobBg61wbaQLm5wht74", authDomain: "yerushalmi-shiurim.firebaseapp.com", projectId: "yerushalmi-shiurim", storageBucket: "yerushalmi-shiurim.firebasestorage.app", messagingSenderId: "483769000439", appId: "1:483769000439:web:41d9a52ad3bdfdd2ce0ef2"};
@@ -589,7 +596,7 @@ function applyRemote(data) {
     try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
     showRate(); au.playbackRate = +S.rate || 1; $("auto").checked = !!S.auto;
     const y = scrollY; render(); scrollTo(0, y);
-    if (S.cur && byF[S.cur] && au.paused && au.dataset.f !== S.cur) showIdle();
+    if (S.cur && byF[S.cur] && au.paused && (au.dataset.f !== S.cur || Math.abs(au.currentTime - pos(S.cur)) > 5)) prep(S.cur, false);
   }
 }
 async function signIn() {
