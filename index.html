@@ -110,6 +110,11 @@ details[open]>summary .trn::before{transform:rotate(90deg)}
 .trbar i{display:block;height:100%;background:var(--gilt)}
 .fin .trc b{color:var(--ok)}
 .list{padding:0 0 18px}
+.tacts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:4px 12px 12px}
+.tacts button{font-size:15px}
+.tacts .arm{background:var(--wine);color:#fff;border-color:var(--wine)}
+.tacts .fin{color:var(--ok);font-weight:700;font-size:14px}
+.badge.old{background:none;color:var(--mute);border:1px solid var(--line)}
 .sh{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;align-items:center;padding:14px 12px;border-radius:12px;margin:2px 0}
 .sh:hover{background:var(--card)}
 .sh.cur{background:var(--card);box-shadow:inset 4px 0 0 var(--wine2)}
@@ -133,7 +138,7 @@ details[open]>summary .trn::before{transform:rotate(90deg)}
 <main class="wrap" id="main"><p class="empty">Loading shiurim…</p></main>
 
 <div class="wrap foot">
- <p>Your place and completions are saved in this browser automatically. To move them to another browser or keep a copy, back them up here.</p>
+ <p>Your place and completions are saved automatically in this browser, and synced to your account on every device when you sign in with Google. You can also keep a copy as a file.</p>
  <div class="r">
   <button id="exp">Download backup</button>
   <button id="imp">Restore from backup</button>
@@ -193,7 +198,7 @@ const items = DATA.items.map((a, i) => ({f: a[0], n: a[1], dur: a[2], segs: a[3]
 const byF = Object.fromEntries(items.map(it => [it.f, it]));
 const label = it => it.segs.map(s => s[0] + " " + s[1]).join(" → ");
 
-let S = {p: {}, cur: null, rate: 1, auto: true, open: {}, listened: 0};
+let S = {p: {}, cur: null, rate: 1, auto: true, open: {}, listened: 0, tr: {}};
 let canSave = true;
 try { const raw = localStorage.getItem(KEY); if (raw) S = Object.assign(S, JSON.parse(raw)); } catch (e) { canSave = false; }
 let pushHook = () => {};
@@ -202,7 +207,14 @@ const P = f => S.p[f] || (S.p[f] = {t: 0, c: []});
 const T = f => { const p = P(f); p.u = Date.now(); return p; };
 const done = f => (S.p[f]?.c?.length || 0);
 const pos = f => S.p[f]?.t || 0;
-const status = f => pos(f) > 15 ? "prog" : done(f) ? "done" : "new";
+if (!S.tr) S.tr = {};
+const TRI = {}; for (const it of items) for (const sg of it.segs) (TRI[sg[0]] = TRI[sg[0]] || []).includes(it) || TRI[sg[0]].push(it);
+const since = tr => S.tr[tr]?.since || 0;
+const doneIn = (f, tr) => (S.p[f]?.c || []).filter(ts => ts >= since(tr)).length;
+const prim = f => byF[f].segs[0][0];
+const trComplete = tr => TRI[tr].every(it => doneIn(it.f, tr) > 0);
+const trFinished = tr => (S.tr[tr]?.fin?.length || 0) + (trComplete(tr) ? 1 : 0);
+const statusIn = (f, tr) => pos(f) > 15 ? "prog" : doneIn(f, tr) ? "done" : "new";
 
 let filter = "all", query = "";
 const showPlayer = on => { $("player").hidden = !on; document.body.classList.toggle("pl", on); };
@@ -213,21 +225,22 @@ function rowHTML(it, tr) {
     const here = s[0] === tr;
     return (k ? '<span class="arrow">→</span>' : "") + (here ? esc(s[1]) : '<span style="font-size:.8em">' + esc(s[0] + " " + s[1]) + "</span>");
   }).join("");
-  return `<div class="sh" data-f="${esc(it.f)}"><div><div class="daf">${esc(tr)} ${segs}<small>#${esc(it.n)}</small></div><div class="info" data-info></div>${it.note ? `<div class="note">${esc(it.note)}</div>` : ""}</div><div class="acts" data-acts></div></div>`;
+  return `<div class="sh" data-f="${esc(it.f)}" data-tr="${esc(tr)}"><div><div class="daf">${it.segs.length > 1 ? it.segs.map(s => esc(s[0] + " " + s[1])).join('<span class="arrow">→</span>') : esc(tr) + " " + segs}<small>#${esc(it.n)}</small></div><div class="info" data-info></div>${it.note ? `<div class="note">${esc(it.note)}</div>` : ""}</div><div class="acts" data-acts></div></div>`;
 }
 function fillRow(el) {
-  const f = el.dataset.f, it = byF[f], p = S.p[f] || {}, c = done(f), t = pos(f);
+  const f = el.dataset.f, tr = el.dataset.tr, it = byF[f], p = S.p[f] || {}, c = done(f), cn = doneIn(f, tr), t = pos(f);
   const parts = [];
   if (t > 15) parts.push(`<span><span class="pbar"><i style="width:${Math.min(100, t / it.dur * 100).toFixed(1)}%"></i></span> ${fmt(t)} of ${fmt(it.dur)}</span>`);
   else parts.push(`<span>${fmt(it.dur)}</span>`);
-  if (c) parts.push(`<span class="badge" title="${esc(p.c.map(day).join(", "))}">✓ Completed ${c > 1 ? c + "×" : ""}</span><span>last ${esc(day(p.c[c - 1]))}</span>`);
+  if (cn) parts.push(`<span class="badge" title="${esc(p.c.map(day).join(", "))}">✓ Completed ${c > 1 ? c + "×" : ""}</span><span>last ${esc(day(p.c[c - 1]))}</span>`);
+  else if (c) parts.push(`<span class="badge old" title="${esc(p.c.map(day).join(", "))}">Completed ${c}× before restart</span>`);
   else if (p.l) parts.push(`<span>listened ${esc(day(p.l))}</span>`);
   el.querySelector("[data-info]").innerHTML = parts.join("");
   const playing = S.cur === f && !au.paused;
   el.querySelector("[data-acts]").innerHTML =
     `<button class="play" data-a="play">${playing ? "❚❚ Pause" : t > 15 ? "▶ Resume" : "▶ Play"}</button>` +
-    `<button class="dn" data-a="done">${c ? "✓ Again" : "✓ Done"}</button>` +
-    (c ? `<button class="sm" data-a="undo" title="Remove one completion">Undo</button>` : "") +
+    `<button class="dn" data-a="done">${cn ? "✓ Again" : "✓ Done"}</button>` +
+    (cn ? `<button class="sm" data-a="undo" title="Remove one completion">Undo</button>` : "") +
     (t > 15 ? `<button class="sm" data-a="restart" title="Go back to the start">Restart</button>` : "");
   el.classList.toggle("cur", S.cur === f);
 }
@@ -249,10 +262,10 @@ function render() {
     for (const tr of trs) {
       const all = items.filter(it => it.segs.some(s => s[0] === tr));
       nav += `<a href="#t-${tr.replace(/ /g, "-")}" data-tn="${esc(tr)}">${esc(tr)}</a>`;
-      const vis = all.filter(it => (filter === "all" || status(it.f) === filter || (filter === "done" && done(it.f))) && matches(it, tr, q));
+      const vis = all.filter(it => (filter === "all" || statusIn(it.f, tr) === filter || (filter === "done" && doneIn(it.f, tr))) && matches(it, tr, q));
       if (!vis.length) continue;
       const open = q || filter !== "all" || S.open[tr];
-      sh += `<details class="tr" data-tr="${esc(tr)}" ${open ? "open" : ""}><summary id="t-${tr.replace(/ /g, "-")}"><span class="trn">${esc(tr)}</span><span class="trc" data-trc></span><span class="trbar"><i data-trb></i></span></summary><div class="list">${vis.map(it => rowHTML(it, tr)).join("")}</div></details>`;
+      sh += `<details class="tr" data-tr="${esc(tr)}" ${open ? "open" : ""}><summary id="t-${tr.replace(/ /g, "-")}"><span class="trn">${esc(tr)}</span><span class="trc" data-trc></span><span class="trbar"><i data-trb></i></span></summary><div class="list"><div class="tacts" data-tr="${esc(tr)}"></div>${vis.map(it => rowHTML(it, tr)).join("")}</div></details>`;
     }
     if (sh) html += `<h2 class="seder" id="s-${seder}">Seder ${seder}</h2>` + sh;
   }
@@ -263,27 +276,30 @@ function render() {
 }
 function trStats() {
   document.querySelectorAll("details.tr").forEach(d => {
-    const tr = d.dataset.tr, all = items.filter(it => it.segs.some(s => s[0] === tr)), n = all.filter(it => done(it.f)).length;
-    d.querySelector("[data-trc]").innerHTML = `<b>${n}</b> of ${all.length} done`;
+    const tr = d.dataset.tr, all = TRI[tr], n = all.filter(it => doneIn(it.f, tr)).length, fz = trFinished(tr);
+    d.querySelector("[data-trc]").innerHTML = (n === all.length ? `<b>✓ Finished</b>` : `<b>${n}</b> of ${all.length} done`) + (fz > (n === all.length ? 1 : 0) ? ` · finished ${fz}×` : "");
     d.querySelector("[data-trb]").style.width = (n / all.length * 100) + "%";
     d.classList.toggle("fin", n === all.length);
+    const bar = d.querySelector(".tacts"), any = all.some(it => doneIn(it.f, tr) || pos(it.f) > 15), fin = S.tr[tr]?.fin || [];
+    bar.innerHTML = (n < all.length ? `<button data-ta="all">✓ Mark ${esc(tr)} complete</button>` : `<span class="fin">✓ ${esc(tr)} finished</span>`) +
+      (any || n === all.length ? `<button data-ta="restart">↺ Restart ${esc(tr)}</button>` : "") +
+      (fin.length ? `<span class="info">Finished before: ${fin.map(day).map(esc).join(", ")}</span>` : "");
   });
   document.querySelectorAll("#jump a[data-tn]").forEach(a => {
-    const tr = a.dataset.tn, all = items.filter(it => it.segs.some(s => s[0] === tr));
-    a.classList.toggle("fin", all.every(it => done(it.f)));
+    a.classList.toggle("fin", trFinished(a.dataset.tn) > 0);
   });
 }
 
 /* ---------- header ---------- */
-function nextAfter(f) { const i = f ? byF[f].i : -1; return items.slice(i + 1).find(it => !done(it.f)) || null; }
+function nextAfter(f) { const i = f ? byF[f].i : -1; return items.slice(i + 1).find(it => !doneIn(it.f, prim(it.f))) || items.find(it => !doneIn(it.f, prim(it.f))) || null; }
 function top() {
   const nDone = items.filter(it => done(it.f)).length, total = items.reduce((a, it) => a + done(it.f), 0);
-  const trDone = DATA.sedarim.flatMap(s => s[1]).filter(tr => items.filter(it => it.segs.some(s => s[0] === tr)).every(it => done(it.f))).length;
+  const trDone = DATA.sedarim.flatMap(s => s[1]).filter(tr => trFinished(tr) > 0).length;
   $("stats").innerHTML = `<div><b>${nDone}</b><span>of ${items.length} shiurim done</span></div><div><b>${trDone}</b><span>tractates finished</span></div><div><b>${Math.floor(S.listened / 3600)}h ${Math.floor(S.listened % 3600 / 60)}m</b><span>listened</span></div>` + (total > nDone ? `<div><b>${total}</b><span>completions counting repeats</span></div>` : "");
   let it = S.cur && byF[S.cur], lab = "Continue where you left off";
-  if (!it || (done(it.f) && pos(it.f) < 15)) { it = nextAfter(S.cur) || items[0]; lab = S.cur ? "Up next" : "Start here"; }
+  if (!it || (doneIn(it.f, prim(it.f)) && pos(it.f) < 15)) { it = nextAfter(S.cur) || items[0]; lab = S.cur ? "Up next" : "Start here"; }
   const t = pos(it.f), playing = S.cur === it.f && !au.paused;
-  $("cont").innerHTML = `<p class="lab">${lab}</p><div class="big">${esc(label(it))}</div><div class="meta">Shiur #${esc(it.n)} · ${t > 15 ? fmt(t) + " of " + fmt(it.dur) + " · " + fmt(it.dur - t) + " left" : fmt(it.dur)}${done(it.f) ? " · completed " + done(it.f) + "×" : ""}</div><div class="bar"><i style="width:${(t / it.dur * 100).toFixed(1)}%"></i></div><div class="row"><button class="go" data-f="${esc(it.f)}" data-a="play">${playing ? "❚❚ Pause" : t > 15 ? "▶ Resume" : "▶ Play"}</button><button class="alt" data-a="show" data-f="${esc(it.f)}">Show in list</button></div>`;
+  $("cont").innerHTML = `<p class="lab">${lab}</p><div class="big">${esc(label(it))}</div><div class="meta">Shiur #${esc(it.n)} · ${t > 15 ? fmt(t) + " of " + fmt(it.dur) + " · " + fmt(it.dur - t) + " left" : fmt(it.dur)}${doneIn(it.f, prim(it.f)) ? " · completed " + done(it.f) + "×" : ""}</div><div class="bar"><i style="width:${(t / it.dur * 100).toFixed(1)}%"></i></div><div class="row"><button class="go" data-f="${esc(it.f)}" data-a="play">${playing ? "❚❚ Pause" : t > 15 ? "▶ Resume" : "▶ Play"}</button><button class="alt" data-a="show" data-f="${esc(it.f)}">Show in list</button></div>`;
 }
 
 /* ---------- player ---------- */
@@ -382,6 +398,32 @@ document.addEventListener("click", e => {
     document.querySelector(`.sh[data-f="${CSS.escape(f)}"]`)?.scrollIntoView({block: "center", behavior: "smooth"});
   }
 });
+let armed = null, armT = null;
+$("main").addEventListener("click", e => {
+  const b = e.target.closest("button[data-ta]"); if (!b) return;
+  const tr = b.closest(".tacts").dataset.tr, act = b.dataset.ta, key = act + "|" + tr;
+  if (armed !== key) {
+    armed = key; clearTimeout(armT); trStats();
+    const nb = document.querySelector(`.tacts[data-tr="${CSS.escape(tr)}"] button[data-ta="${act}"]`); if (!nb) return;
+    nb.classList.add("arm");
+    nb.textContent = act === "all" ? `Tap again to mark all ${TRI[tr].length} shiurim done` : `Tap again to restart ${tr}`;
+    armT = setTimeout(() => { armed = null; trStats(); }, 5000);
+    return;
+  }
+  armed = null; clearTimeout(armT);
+  const now = Date.now();
+  if (act === "all") {
+    for (const it of TRI[tr]) if (!doneIn(it.f, tr)) { const p = T(it.f); p.c.push(now); p.t = 0; if (au.dataset.f === it.f) { au.pause(); au.currentTime = 0; } }
+    say(`${tr} marked complete.`);
+  } else {
+    const t = S.tr[tr] || (S.tr[tr] = {since: 0, fin: []});
+    if (trComplete(tr)) (t.fin = t.fin || []).push(now);
+    t.since = now + 1; t.u = now;
+    for (const it of TRI[tr]) { T(it.f).t = 0; if (au.dataset.f === it.f) { au.pause(); au.currentTime = 0; } }
+    say(`${tr} restarted. Your earlier completions are still counted.`);
+  }
+  save(true); const y = scrollY; render(); scrollTo(0, y); top();
+});
 $("main").addEventListener("toggle", e => {
   const d = e.target; if (!d.matches?.("details.tr") || query || filter !== "all") return;
   S.open[d.dataset.tr] = d.open; save();
@@ -412,7 +454,7 @@ $("impf").onchange = async () => {
   try {
     const j = JSON.parse(await file.text()); const st = j.state || j;
     if (!st || typeof st.p !== "object") throw 0;
-    S = Object.assign({p: {}, cur: null, rate: 1, auto: true, open: {}, listened: 0}, st); save();
+    S = Object.assign({p: {}, cur: null, rate: 1, auto: true, open: {}, listened: 0, tr: {}}, st); save(true);
     $("rate").value = String(S.rate); $("auto").checked = !!S.auto; render(); say("Progress restored.");
   } catch (e) { say("That file isn't a backup from this page."); }
   $("impf").value = "";
@@ -451,6 +493,10 @@ function merge(r) {
     const a = S.p[f], b = r.p[f];
     if (!a || (b.u || 0) > (a.u || 0)) { S.p[f] = b; changed = true; }
   }
+  for (const k of Object.keys(r.tr || {})) {
+    const a = S.tr[k], b = r.tr[k];
+    if (TRI[k] && (!a || (b.u || 0) > (a.u || 0))) { S.tr[k] = b; changed = true; }
+  }
   if ((r.mu || 0) > (S.mu || 0)) {
     if (!live && r.cur) S.cur = r.cur;
     S.rate = r.rate ?? S.rate; S.auto = r.auto ?? S.auto; S.mu = r.mu; changed = true;
@@ -458,7 +504,7 @@ function merge(r) {
   if ((r.listened || 0) > (S.listened || 0)) { S.listened = r.listened; changed = true; }
   return changed;
 }
-const payload = () => JSON.stringify({p: S.p, cur: S.cur, rate: S.rate, auto: S.auto, listened: Math.round(S.listened), mu: S.mu || 0});
+const payload = () => JSON.stringify({p: S.p, tr: S.tr, cur: S.cur, rate: S.rate, auto: S.auto, listened: Math.round(S.listened), mu: S.mu || 0});
 async function push() {
   pushT = null; pushDue = 0; if (!docRef) return;
   try { syncState = "saving…"; showAcct(); await docRef.set({data: payload(), updated: firebase.firestore.FieldValue.serverTimestamp()}); syncState = "saved"; }
