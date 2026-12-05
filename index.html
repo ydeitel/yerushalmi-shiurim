@@ -75,10 +75,31 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 @media(max-width:700px){.tools{position:static}.chips button{padding:0 10px}}
 .chips button[aria-pressed=true]{background:var(--wine);color:#fff;border-color:var(--wine)}
-.jump{display:flex;gap:6px;overflow-x:auto;padding:10px 0 2px;scrollbar-width:thin;align-items:center}
-.jump a{flex:none;text-decoration:none;color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:14px;background:var(--card);white-space:nowrap}
-.jump a.sd{border:0;background:none;color:var(--wine2);font-weight:700;padding-inline:4px 2px}
-.jump a.fin{border-color:var(--ok);color:var(--ok)}
+#jbtn{display:inline-flex;align-items:center;gap:8px}
+#jbtn[aria-expanded=true]{background:var(--wine);color:#fff;border-color:var(--wine)}
+#jbtn .cur{font-weight:400;opacity:.8}
+.jump{display:none;max-height:min(70vh,640px);overflow-y:auto;padding:14px 2px 6px;overscroll-behavior:contain}
+.tools.open .jump{display:block}
+.jg{margin-bottom:16px}
+.jg h3{margin:0 0 8px;font:700 15px Assistant,sans-serif;color:var(--wine2);display:flex;gap:10px;align-items:center}
+.jg h3 a{color:inherit;text-decoration:none}
+.jg h3 .n{font-size:13px;color:var(--ok)}
+.jt{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.jt a{display:block;text-decoration:none;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px 10px 9px;background:var(--card);min-height:44px}
+.jt a:hover{border-color:var(--wine2)}
+.jt a b{display:block;font-weight:700;font-size:15px;line-height:1.25}
+.jt a small{display:block;color:var(--mute);font-size:13px;margin-top:2px;white-space:nowrap}
+.jt a i{display:block;height:4px;background:var(--line);border-radius:4px;margin-top:6px;overflow:hidden}
+.jt a i span{display:block;height:100%;background:var(--gilt)}
+.jt a.fin{border-color:var(--ok)}
+.jt a.fin small{color:var(--ok);font-weight:700}
+.jt a.now{box-shadow:inset 3px 0 0 var(--wine2)}
+.jhead{display:none}
+@media(max-width:700px){
+.tools.open .jump{position:fixed;inset:0;z-index:30;background:var(--bg);max-height:none;padding:0 14px 24px}
+.jhead{display:flex;position:sticky;top:0;z-index:1;background:var(--bg);justify-content:space-between;align-items:center;padding:12px 0;margin-bottom:6px;border-bottom:1px solid var(--line);font:900 24px "Frank Ruhl Libre",serif}
+.jhead button{font-size:24px;padding:0 14px}
+.jt{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 <div class="tools">
  <div class="wrap">
@@ -90,8 +111,9 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
     <button data-f="new" aria-pressed="false">Not started</button>
     <button data-f="done" aria-pressed="false">Completed</button>
    </div>
+   <button id="jbtn" aria-expanded="false" aria-controls="jump">Tractates <span class="cur" id="jcur"></span> ▾</button>
   </div>
-  <nav class="jump" id="jump" aria-label="Jump to tractate"></nav>
+  <nav class="jump" id="jump" aria-label="All tractates"></nav>
  </div>
 </div>
 
@@ -108,7 +130,6 @@ details.tr>summary::-webkit-details-marker{display:none}
 details[open]>summary .trn::before{transform:rotate(90deg)}
 .pill{display:inline-flex;align-items:center;gap:6px;margin-left:14px;vertical-align:middle;background:var(--ok);color:var(--bg);font:700 14px/1 Assistant,sans-serif;padding:6px 11px;border-radius:999px;white-space:nowrap}
 .pill:empty{display:none}
-.jump a .n{font-weight:700;color:var(--ok);margin-left:4px}
 .trc{color:var(--mute);font-size:15px;text-align:right;white-space:nowrap}
 .trc b{color:var(--ink)}
 .trbar{grid-column:1/-1;height:5px;background:var(--line);border-radius:5px;overflow:hidden}
@@ -278,19 +299,20 @@ function render() {
   let html = "", nav = "";
   for (const [seder, trs] of DATA.sedarim) {
     let sh = "";
-    nav += `<a class="sd" href="#s-${seder}">${seder}</a>`;
+    nav += `<div class="jg" data-sd="${seder}"><h3><a href="#s-${seder}">Seder ${seder}</a><span class="n" data-sdc></span></h3><div class="jt">`;
     for (const tr of trs) {
       const all = items.filter(it => it.segs.some(s => s[0] === tr));
-      nav += `<a href="#t-${tr.replace(/ /g, "-")}" data-tn="${esc(tr)}">${esc(tr)}</a>`;
+      nav += `<a href="#t-${tr.replace(/ /g, "-")}" data-tn="${esc(tr)}"><b>${esc(tr)}</b><small></small><i><span></span></i></a>`;
       const vis = all.filter(it => (filter === "all" || statusIn(it.f, tr) === filter || (filter === "done" && doneIn(it.f, tr))) && matches(it, tr, q));
       if (!vis.length) continue;
       const open = q || filter !== "all" || S.open[tr];
       sh += `<details class="tr" data-tr="${esc(tr)}" ${open ? "open" : ""}><summary id="t-${tr.replace(/ /g, "-")}"><span><span class="trn">${esc(tr)}</span><span class="pill" data-pill></span></span><span class="trc" data-trc></span><span class="trbar"><i data-trb></i></span></summary><div class="list"><div class="tacts" data-tr="${esc(tr)}"></div>${vis.map(it => rowHTML(it, tr)).join("")}</div></details>`;
     }
+    nav += `</div></div>`;
     if (sh) html += `<h2 class="seder" id="s-${seder}" data-sd="${seder}"><span>Seder ${seder}</span><span class="pill" data-spill></span><span class="sp" data-sp></span></h2>` + sh;
   }
   $("main").innerHTML = html || `<p class="empty">No shiurim match. Try another tractate or clear the filter.</p>`;
-  $("jump").innerHTML = nav;
+  $("jump").innerHTML = `<div class="jhead">All tractates <button id="jx" aria-label="Close">×</button></div>` + nav;
   document.querySelectorAll(".sh").forEach(fillRow);
   trStats(); top();
 }
@@ -302,8 +324,8 @@ function sederStats() {
       h.querySelector("[data-spill]").textContent = fz ? `✓ Finished ${fz} ${fz === 1 ? "time" : "times"}` : "";
       h.querySelector("[data-sp]").textContent = trs.length > 1 && !(fz && !n) ? `${n} of ${trs.length} tractates ${fz ? "done toward finish #" + (fz + 1) : "finished"}` : "";
     }
-    const a = document.querySelector(`#jump a.sd[href="#s-${seder}"]`);
-    if (a) a.innerHTML = esc(seder) + (fz ? ` <span class="n">✓ ${fz}×</span>` : "");
+    const c = document.querySelector(`.jg[data-sd="${seder}"] [data-sdc]`);
+    if (c) c.textContent = fz ? `✓ Finished ${fz}×` : trs.length > 1 ? `${trs.filter(tr => trFinished(tr) > 0).length} of ${trs.length} finished` : "";
   }
 }
 function trStats() {
@@ -320,10 +342,14 @@ function trStats() {
       (any || n === all.length ? `<button data-ta="restart">↺ Restart ${esc(tr)}</button>` : "") +
       (fin.length ? `<span class="info">Earlier finishes: ${fin.map(day).map(esc).join(", ")}</span>` : "");
   });
+  const curTr = S.cur && byF[S.cur] ? prim(S.cur) : null;
   document.querySelectorAll("#jump a[data-tn]").forEach(a => {
-    const fz = trFinished(a.dataset.tn); a.classList.toggle("fin", fz > 0);
-    a.innerHTML = esc(a.dataset.tn) + (fz ? `<span class="n">✓ ${fz}×</span>` : "");
+    const tr = a.dataset.tn, all = TRI[tr], n = all.filter(it => doneIn(it.f, tr)).length, fz = trFinished(tr);
+    a.classList.toggle("fin", n === all.length); a.classList.toggle("now", tr === curTr);
+    a.querySelector("small").textContent = n === all.length ? `✓ Finished ${fz}×` : `${n} of ${all.length}` + (fz ? ` · ✓ ${fz}×` : "") + (tr === curTr ? " · now" : "");
+    a.querySelector("i span").style.width = (n / all.length * 100) + "%";
   });
+  $("jcur").textContent = curTr ? "· " + curTr : "";
 }
 
 /* ---------- header ---------- */
@@ -507,10 +533,24 @@ $("main").addEventListener("toggle", e => {
   const d = e.target; if (!d.matches?.("details.tr") || query || filter !== "all") return;
   S.open[d.dataset.tr] = d.open; save();
 }, true);
+const jumpOpen = on => { document.querySelector(".tools").classList.toggle("open", on); $("jbtn").setAttribute("aria-expanded", on); };
+$("jbtn").onclick = e => { e.stopPropagation(); jumpOpen($("jbtn").getAttribute("aria-expanded") !== "true"); };
+document.addEventListener("click", e => { if (!e.target.closest(".tools")) jumpOpen(false); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") jumpOpen(false); });
 $("jump").addEventListener("click", e => {
-  const a = e.target.closest("a[data-tn]"); if (!a) return;
-  S.open[a.dataset.tn] = true; save();
-  const d = document.querySelector(`details.tr[data-tr="${CSS.escape(a.dataset.tn)}"]`); if (d) d.open = true;
+  if (e.target.closest("#jx")) { jumpOpen(false); return; }
+  const a = e.target.closest("a[href^='#']"); if (!a) return;
+  e.preventDefault(); jumpOpen(false);
+  const tr = a.dataset.tn;
+  if (tr) {
+    S.open[tr] = true; save();
+    if (!document.querySelector(`details.tr[data-tr="${CSS.escape(tr)}"]`)) {
+      filter = "all"; query = ""; $("q").value = "";
+      document.querySelectorAll("#chips button").forEach(x => x.setAttribute("aria-pressed", x.dataset.f === "all")); render();
+    }
+    const d = document.querySelector(`details.tr[data-tr="${CSS.escape(tr)}"]`); if (d) d.open = true;
+  }
+  document.getElementById(a.getAttribute("href").slice(1))?.scrollIntoView({block: "start"});
 });
 $("chips").onclick = e => {
   const b = e.target.closest("button"); if (!b) return; filter = b.dataset.f;
