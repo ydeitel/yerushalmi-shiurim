@@ -19,7 +19,8 @@
 --ok:light-dark(#2d6f9e,#9fd0f0);--okbg:light-dark(#e6f2fb,#18303f)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Assistant,system-ui,sans-serif;overflow-x:clip;padding-bottom:150px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Assistant,system-ui,sans-serif;overflow-x:clip;padding-bottom:24px}
+body.pl{padding-bottom:170px}
 h1,h2,h3,.daf{font-family:"Frank Ruhl Libre",Georgia,serif}
 button,select,input{font:inherit;color:inherit}
 button{cursor:pointer;border-radius:10px;min-height:44px;padding:0 14px;border:1px solid var(--line);background:var(--card);font-weight:600}
@@ -155,6 +156,8 @@ details[open]>summary .trn::before{transform:rotate(90deg)}
 .ctl .pp{background:var(--gilt);color:#0f2a3d;border:0;min-width:64px;font-size:20px}
 .ctl label{display:flex;gap:6px;align-items:center;font-size:14px;white-space:nowrap}
 .player[hidden]{display:none}
+.ctl .x{background:none;border-color:transparent;font-size:26px;line-height:1;padding:0 10px;opacity:.85}
+.ctl .x:hover{opacity:1;background:rgba(255,255,255,.1)}
 @media(max-width:700px){.player .wrap{grid-template-columns:minmax(0,1fr)}.ctl{justify-content:space-between}}
 </style>
 <div class="player" id="player" hidden>
@@ -168,6 +171,7 @@ details[open]>summary .trn::before{transform:rotate(90deg)}
    <select id="rate" aria-label="Speed"><option>0.75</option><option selected>1</option><option>1.25</option><option>1.5</option><option>1.75</option><option>2</option></select>
    <button id="pdone">✓ Done</button>
    <label><input type="checkbox" id="auto"> Auto-next</label>
+   <button class="x" id="px" aria-label="Close player" title="Close player (your place is saved)">×</button>
   </div>
   <div class="seek"><span id="tc">0:00</span><input type="range" id="sk" min="0" max="100" step="1" value="0" aria-label="Position"><span id="td">0:00</span></div>
  </div>
@@ -201,6 +205,7 @@ const pos = f => S.p[f]?.t || 0;
 const status = f => pos(f) > 15 ? "prog" : done(f) ? "done" : "new";
 
 let filter = "all", query = "";
+const showPlayer = on => { $("player").hidden = !on; document.body.classList.toggle("pl", on); };
 
 /* ---------- list ---------- */
 function rowHTML(it, tr) {
@@ -291,7 +296,7 @@ function load(f, autoplay) {
   au.src = BASE + encodeURIComponent(f);
   au.playbackRate = +S.rate;
   au.dataset.f = f;
-  $("player").hidden = false;
+  S.pc = false; showPlayer(true);
   $("pt").innerHTML = esc(label(it)) + `<small>#${esc(it.n)}</small>`;
   $("td").textContent = fmt(it.dur); $("sk").max = Math.round(it.dur);
   const want = pos(f);
@@ -335,6 +340,10 @@ $("pp").onclick = () => au.dataset.f && toggle(au.dataset.f);
 $("b30").onclick = () => au.currentTime = Math.max(0, au.currentTime - 30);
 $("b10").onclick = () => au.currentTime = Math.max(0, au.currentTime - 10);
 $("f30").onclick = () => au.currentTime = Math.min(au.duration || 1e9, au.currentTime + 30);
+$("px").onclick = () => {
+  if (au.dataset.f) { au.pause(); T(au.dataset.f).t = au.currentTime; }
+  S.pc = true; save(true); showPlayer(false);
+};
 $("pdone").onclick = () => { if (au.dataset.f) complete(au.dataset.f); };
 $("rate").value = String(S.rate); if (!$("rate").value) $("rate").value = "1";
 $("rate").onchange = () => { S.rate = +$("rate").value; S.mu = Date.now(); au.playbackRate = S.rate; save(true); };
@@ -414,7 +423,8 @@ render();
 if (!canSave) say("This browser isn't letting the page save progress. Use backups, or open it in Chrome.");
 function showIdle() {
   const it = byF[S.cur];
-  $("player").hidden = false; $("pt").innerHTML = esc(label(it)) + `<small>#${esc(it.n)}</small>`;
+  if (S.pc) return;
+  showPlayer(true); $("pt").innerHTML = esc(label(it)) + `<small>#${esc(it.n)}</small>`;
   $("td").textContent = fmt(it.dur); $("sk").max = Math.round(it.dur); $("sk").value = Math.round(pos(S.cur)); $("tc").textContent = fmt(pos(S.cur));
   $("pp").onclick = () => { if (!au.dataset.f || au.dataset.f !== S.cur) load(S.cur, true); else toggle(au.dataset.f); };
 }
