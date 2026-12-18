@@ -75,6 +75,15 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 @media(max-width:700px){.tools{position:static}.chips button{padding:0 10px}}
 .chips button[aria-pressed=true]{background:var(--wine);color:#fff;border-color:var(--wine)}
+.tabs{display:flex;gap:4px;margin-top:10px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{flex:none;border:0;border-bottom:3px solid transparent;border-radius:0;background:none;padding:6px 12px 8px;min-height:48px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;color:var(--mute);font:700 18px/1.1 "Frank Ruhl Libre",serif}
+@media(max-width:600px){.tabs{gap:0}.tabs button{padding:6px 7px 8px;font-size:15px}.tabs button small{font-size:11px}}
+.tabs button small{font:600 12px/1 Assistant,sans-serif;color:var(--mute)}
+.tabs button small.ok{color:var(--ok)}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--wine2)}
+.tabs button:hover{color:var(--ink)}
+.qnote{color:var(--mute);font-size:14px;margin:16px 0 0}
 #jbtn{display:inline-flex;align-items:center;gap:8px}
 #jbtn[aria-expanded=true]{background:var(--wine);color:#fff;border-color:var(--wine)}
 #jbtn .cur{font-weight:400;opacity:.8}
@@ -113,6 +122,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
    </div>
    <button id="jbtn" aria-expanded="false" aria-controls="jump">Tractates ▾</button>
   </div>
+  <div class="tabs" id="tabs" role="tablist" aria-label="Seder"></div>
   <nav class="jump" id="jump" aria-label="All tractates"></nav>
  </div>
 </div>
@@ -253,6 +263,9 @@ const TRI = {}; for (const it of items) for (const sg of it.segs) (TRI[sg[0]] = 
 const since = tr => S.tr[tr]?.since || 0;
 const doneIn = (f, tr) => (S.p[f]?.c || []).filter(ts => ts >= since(tr)).length;
 const prim = f => byF[f].segs[0][0];
+const SDR = {}; for (const [sd, trs] of DATA.sedarim) for (const tr of trs) SDR[tr] = sd;
+if (!S.sd) S.sd = S.cur && byF[S.cur] ? SDR[prim(S.cur)] : DATA.sedarim[0][0];
+const showSeder = sd => { if (sd && S.sd !== sd) { S.sd = sd; save(); } };
 const trComplete = tr => TRI[tr].every(it => doneIn(it.f, tr) > 0);
 const trFinished = tr => (S.tr[tr]?.fin?.length || 0) + (trComplete(tr) ? 1 : 0);
 const statusIn = (f, tr) => pos(f) > 15 ? "prog" : doneIn(f, tr) ? "done" : "new";
@@ -309,15 +322,23 @@ function render() {
       sh += `<details class="tr" data-tr="${esc(tr)}" ${open ? "open" : ""}><summary id="t-${tr.replace(/ /g, "-")}"><span><span class="trn">${esc(tr)}</span><span class="pill" data-pill></span></span><span class="trc" data-trc></span><span class="trbar"><i data-trb></i></span></summary><div class="list"><div class="tacts" data-tr="${esc(tr)}"></div>${vis.map(it => rowHTML(it, tr)).join("")}</div></details>`;
     }
     nav += `</div></div>`;
+    if (!q && S.sd !== "all" && S.sd !== seder) continue;
     if (sh) html += `<h2 class="seder" id="s-${seder}" data-sd="${seder}"><span>Seder ${seder}</span><span class="pill" data-spill></span><span class="sp" data-sp></span></h2>` + sh;
   }
-  $("main").innerHTML = html || `<p class="empty">No shiurim match. Try another tractate or clear the filter.</p>`;
+  $("main").innerHTML = (q && S.sd !== "all" ? `<p class="qnote">Searching all Sedarim</p>` : "") + (html || `<p class="empty">${q || filter !== "all" ? "No shiurim match here. Try another tab, tractate or filter." : "Nothing here."}</p>`);
+  $("tabs").innerHTML = [["all", "All"], ...DATA.sedarim.map(([sd]) => [sd, sd])].map(([k, t]) => `<button role="tab" data-sd="${k}" aria-selected="${!q && S.sd === k}">${t}<small></small></button>`).join("");
   $("jump").innerHTML = `<div class="jhead">All tractates <button id="jx" aria-label="Close">×</button></div>` + nav;
   document.querySelectorAll(".sh").forEach(fillRow);
   trStats(); top();
 }
 function sederStats() {
   for (const [seder, trs] of DATA.sedarim) {
+    const tb = document.querySelector(`#tabs button[data-sd="${seder}"] small`);
+    if (tb) {
+      const fz0 = Math.min(...trs.map(trFinished)), n0 = trs.filter(tr => trFinished(tr) > fz0).length;
+      tb.textContent = fz0 && !n0 ? `✓ ${fz0 > 1 ? fz0 + "×" : "finished"}` : `${n0}/${trs.length}` + (fz0 ? ` · ✓${fz0}×` : "");
+      tb.classList.toggle("ok", !!(fz0 && !n0));
+    }
     const fz = Math.min(...trs.map(trFinished)), n = trs.filter(tr => trFinished(tr) > fz).length;
     const h = document.querySelector(`h2[data-sd="${seder}"]`);
     if (h) {
@@ -330,6 +351,7 @@ function sederStats() {
 }
 function trStats() {
   sederStats();
+  const ta = document.querySelector('#tabs button[data-sd="all"] small'); if (ta) ta.textContent = `${DATA.sedarim.flatMap(x => x[1]).filter(tr => trFinished(tr) > 0).length}/${DATA.sedarim.flatMap(x => x[1]).length}`;
   document.querySelectorAll("details.tr").forEach(d => {
     const tr = d.dataset.tr, all = TRI[tr], n = all.filter(it => doneIn(it.f, tr)).length, fz = trFinished(tr);
     d.querySelector("[data-trc]").innerHTML = n === all.length ? `<b>All ${all.length} done</b>` : `<b>${n}</b> of ${all.length} done` + (fz ? " this round" : "");
@@ -496,7 +518,7 @@ document.addEventListener("click", e => {
   if (a === "show") {
     filter = "all"; query = ""; $("q").value = "";
     document.querySelectorAll("#chips button").forEach(x => x.setAttribute("aria-pressed", x.dataset.f === "all"));
-    byF[f].segs.forEach(s => S.open[s[0]] = true); render();
+    byF[f].segs.forEach(s => S.open[s[0]] = true); if (S.sd !== "all") showSeder(SDR[prim(f)]); render();
     document.querySelector(`.sh[data-f="${CSS.escape(f)}"]`)?.scrollIntoView({block: "center", behavior: "smooth"});
   }
 });
@@ -540,7 +562,8 @@ $("jump").addEventListener("click", e => {
   if (e.target.closest("#jx")) { jumpOpen(false); return; }
   const a = e.target.closest("a[href^='#']"); if (!a) return;
   e.preventDefault(); jumpOpen(false);
-  const tr = a.dataset.tn;
+  const tr = a.dataset.tn, sd = tr ? SDR[tr] : a.getAttribute("href").slice(3);
+  if (S.sd !== "all" && S.sd !== sd) { showSeder(sd); render(); }
   if (tr) {
     S.open[tr] = true; save();
     if (!document.querySelector(`details.tr[data-tr="${CSS.escape(tr)}"]`)) {
@@ -551,6 +574,13 @@ $("jump").addEventListener("click", e => {
   }
   document.getElementById(a.getAttribute("href").slice(1))?.scrollIntoView({block: "start"});
 });
+$("tabs").onclick = e => {
+  const b = e.target.closest("button[data-sd]"); if (!b) return;
+  S.sd = b.dataset.sd; save();
+  if (query) { query = ""; $("q").value = ""; }
+  render();
+  const t = document.querySelector(".tools"); if (t.getBoundingClientRect().top <= 1) scrollTo(0, t.offsetTop);
+};
 $("chips").onclick = e => {
   const b = e.target.closest("button"); if (!b) return; filter = b.dataset.f;
   document.querySelectorAll("#chips button").forEach(x => x.setAttribute("aria-pressed", x === b)); render();
